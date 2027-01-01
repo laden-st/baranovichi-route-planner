@@ -1,0 +1,953 @@
+/* Dark only. src/map/map.css uses the same variables. */
+:root {
+  --bg: #14161a;
+  --surface: #1d2026;
+  --surface-raised: #262a32;
+  --border: #3a3f47;
+  --text: #e6e9ee;
+  --text-muted: #9aa1ac;
+  --accent: #ffb020;
+  --done: #7d8490;
+  --focus: #4da3ff;
+  --danger: #ff7b72;
+  /* Height of the block at the bottom of the panel: two rows of 44px, the gap, the padding and the border. */
+  --route-bar: 113px;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font: 16px/1.35 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  /* No waiting for a second tap. */
+  touch-action: manipulation;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* `clip`, unlike `hidden`, also forbids scripts to scroll the page to the hidden panel. */
+.app {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* ---------- small parts ---------- */
+
+.icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-grip {
+  stroke-width: 3;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-muted);
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.button.is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+@media (hover: hover) {
+  .icon-button:not(:disabled):hover {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+
+  .button:not(:disabled):hover {
+    border-color: var(--text-muted);
+  }
+}
+
+/* A choice of one from several: src/components/Segmented.tsx. */
+.segmented {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.segmented:disabled {
+  opacity: 0.5;
+}
+
+.segmented label {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: grid;
+  place-items: center;
+  margin: 3px;
+  padding: 0 4px;
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.segmented :checked + span {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.segmented input:disabled + span {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.segmented :focus-visible + span {
+  outline: 2px solid var(--focus);
+}
+
+/* ---------- map ---------- */
+
+/* Not `position: absolute` with `inset`: the styles of MapLibre load later and make the container `relative`. */
+.stage,
+.map {
+  width: 100%;
+  height: 100%;
+}
+
+/* Markers and buttons of MapLibre have a `z-index`: without this they would lie above everything else. */
+.map {
+  isolation: isolate;
+}
+
+.map-status {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-status::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+/* In the city the answer comes at once, and a label would only flash. It stands at the top, away from the tapped place. */
+.map-status.is-delayed {
+  top: calc(36px + env(safe-area-inset-top));
+  animation: appear 0s 0.3s backwards;
+}
+
+.map-problem {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  width: min(85vw, 340px);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+/* Under the zoom buttons of MapLibre. */
+.map-buttons {
+  position: absolute;
+  top: calc(109px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  display: grid;
+  gap: 10px;
+}
+
+.map-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.map-button.is-active {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: var(--bg);
+}
+
+/* Under the menu button, to the left of the other buttons. */
+.gps-problem {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  right: calc(64px + env(safe-area-inset-right));
+  left: calc(10px + env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  max-width: 420px;
+  padding: 10px 4px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.gps-problem .button {
+  grid-row: 2;
+  justify-self: start;
+}
+
+/* In the lower left corner, above the attribution. */
+.speed {
+  position: absolute;
+  bottom: calc(60px + env(safe-area-inset-bottom));
+  left: calc(10px + env(safe-area-inset-left));
+  min-width: 64px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* ---------- menu button and panel ---------- */
+
+.menu-button {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.menu-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+.menu-badge.is-empty {
+  background: var(--done);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+
+.panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(90vw, 380px);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  outline: none;
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition:
+    transform 0.2s,
+    visibility 0s 0.2s;
+}
+
+/* `visibility` changes at once when opening: an invisible panel cannot take the focus. */
+.backdrop.is-open,
+.panel.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.panel-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 8px 4px 14px;
+}
+
+.panel-header h1 {
+  font-size: 18px;
+}
+
+.panel-count {
+  margin-right: auto;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.panel-credits {
+  margin-top: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ---------- search ---------- */
+
+.search {
+  position: relative;
+  z-index: 1;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--border);
+  /* For `scrollIntoView` in AddressSearch. */
+  scroll-margin-top: 12px;
+}
+
+/* iOS zooms the page in when the text of a field is smaller than 16px. */
+.search-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 16px;
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.search-input:disabled {
+  border-style: dashed;
+}
+
+.search-hint:not(:empty) {
+  padding-top: 6px;
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.search .segmented {
+  margin-top: 8px;
+}
+
+.search-results {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 12px;
+  left: 12px;
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}
+
+.search-note {
+  padding: 13px 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.search-results ul {
+  list-style: none;
+}
+
+.search-results [aria-busy='true'] {
+  opacity: 0.55;
+}
+
+.search-results li {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.search-results li + li {
+  border-top: 1px solid var(--border);
+}
+
+.search-results [aria-selected='true'] {
+  background: var(--border);
+}
+
+@media (hover: hover) {
+  .search-results li:hover {
+    background: var(--border);
+  }
+}
+
+/* ---------- list of stops ---------- */
+
+.stops {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.stops-empty {
+  padding: 8px 2px;
+  color: var(--text-muted);
+}
+
+/* The way from the previous stop. */
+.stop-note {
+  padding: 0 0 6px 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The places are changing: nobody knows the numbers yet. */
+.stops[data-sorting] .stop-note {
+  visibility: hidden;
+}
+
+.stop-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+.stop.is-selected .stop-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Only the handle takes the gesture away from scrolling. */
+.stop-handle {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stop-address {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 10px 2px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.stop-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.stop-number .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+
+.stop.is-completed .stop-number {
+  background: var(--done);
+}
+
+.stop.is-completed .stop-address {
+  color: var(--text-muted);
+}
+
+.stop-tools {
+  display: flex;
+  align-items: center;
+  padding: 0 2px 2px 0;
+}
+
+.stop-done {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 40px;
+  margin-right: auto;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.stop-done input {
+  width: 20px;
+  height: 20px;
+  margin: 0 3px;
+  accent-color: var(--accent);
+}
+
+/* The attributes are set by src/components/drag-sort.ts. */
+.stops[data-sorting] .stop {
+  transition: transform 0.15s;
+}
+
+.stops[data-sorting] .stop[data-dragged] {
+  z-index: 1;
+  cursor: grabbing;
+  transition: none;
+}
+
+.stop[data-dragged] .stop-card {
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.6);
+}
+
+.stop-editor {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 10px;
+}
+
+/* Inside of the scrolled list the suggestions push the rows apart: above them they would be cut off. */
+.stop-editor .search {
+  padding: 0;
+  border: 0;
+}
+
+.stop-editor .search-results {
+  position: static;
+  margin-top: 8px;
+}
+
+.stops-clear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stops-clear p {
+  width: 100%;
+}
+
+/* ---------- route ---------- */
+
+.route-bar {
+  display: grid;
+  flex: none;
+  grid-template-rows: 44px 44px;
+  gap: 8px;
+  height: var(--route-bar);
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.route-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.route-row .button {
+  flex: none;
+  padding: 0 10px;
+}
+
+.route-status {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.route-status.is-busy::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.route-totals {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+
+.route-totals strong {
+  display: block;
+  font-size: 16px;
+}
+
+.route-totals span {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.notices {
+  display: grid;
+  gap: 8px;
+}
+
+.notices:empty {
+  display: none;
+}
+
+.notice {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--focus);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.notice.is-error {
+  border-left-color: var(--danger);
+}
+
+.notice.is-warning {
+  border-left-color: var(--accent);
+}
+
+.notice.is-result {
+  border-left-color: #3ecf8e;
+}
+
+.notice.has-close {
+  grid-template-columns: 1fr auto;
+  padding-right: 4px;
+}
+
+.notice.has-close p {
+  grid-column: 1;
+}
+
+.notice.has-close .icon-button {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.options {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.options h2,
+.options summary {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The whole line is for the finger. */
+.options summary {
+  min-height: 44px;
+  margin: -10px -12px -12px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+
+.options[open] summary {
+  margin-bottom: 0;
+}
+
+.options-note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.options-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.options-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* ---------- messages ---------- */
+
+/* Above the speed, the attribution and its button. */
+.toast-area {
+  position: absolute;
+  right: 0;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  left: 0;
+  display: grid;
+  justify-items: center;
+  padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+/* Above the route buttons. The last rows of the panel can be scrolled out from under the message. */
+.has-open-panel .toast-area {
+  bottom: calc(10px + var(--route-bar) + env(safe-area-inset-bottom));
+}
+
+.has-toast .panel-body {
+  padding-bottom: 92px;
+}
+
+.toast {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 420px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #30353f;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
+  font-size: 14px;
+  pointer-events: auto;
+}
+
+.toast p {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-action {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- a phone on its side ---------- */
+
+/* One under another, the search and the route buttons would leave no height for the list: it goes beside them. */
+@media (min-width: 640px) and (max-height: 480px) {
+  .panel {
+    display: grid;
+    grid-template:
+      'header body' auto
+      'search body' auto
+      '. body' 1fr
+      'route body' auto / minmax(0, 1fr) minmax(0, 1fr);
+    width: min(100%, 760px);
+  }
+
+  .panel-header {
+    grid-area: header;
+  }
+
+  .panel > .search {
+    grid-area: search;
+    border-bottom: 0;
+  }
+
+  .panel-body {
+    grid-area: body;
+    border-left: 1px solid var(--border);
+  }
+
+  .panel > .route-bar {
+    grid-area: route;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+  }
+}

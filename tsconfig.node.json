@@ -1,0 +1,10 @@
+{
+  "extends": "./api/tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true
+  },
+  "include": ["vite.config.ts", "tests"],
+  "exclude": ["tests/client"]
+}
