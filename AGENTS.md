@@ -45,6 +45,6 @@ npm run check:api   # живые сервисы, нужен .env; не чаще 
 - Поднимать TypeScript до 7.x без проверки из [docs/MAINTENANCE.md](docs/MAINTENANCE.md#обновление-зависимостей).
 - Править `public/data/baranovichi-addresses.json` руками: его создаёт `npm run build:index`.
 - Убирать подписи OpenStreetMap, OpenMapTiles, OpenFreeMap, HeiGIT и Valhalla.
-- Коммитить, публиковать и деплоить без явного разрешения владельца.
+- Коммитить, публиковать и деплоить без явного разрешения владельца. `git push` в `main` сразу обновляет сайт.
 
 Документация меняется вместе с кодом: исправьте каждое утверждение, которое стало неверным.
